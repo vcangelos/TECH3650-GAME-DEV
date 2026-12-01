@@ -1,0 +1,12 @@
+{
+  "method": "Studio playtest; scripted player positioning triggered the existing server pickup and scoring checks, without directly firing feedback events.",
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"PickupSoundCount\":1,\"PickupHighlight\":true,\"PulseCleaned\":true,\"PulseMovementStuds\":2.7339210510253908,\"PickupSoundLoaded\":true,\"ScoreSoundCount\":1,\"HighlightCleared\":true,\"HighlightedRing\":\"BlueRing\",\"CarryTrail\":true,\"PulseCreated\":true,\"TrailCleared\":true,\"ScoreSoundLoaded\":true}"
+      }
+    ],
+    "isError": false
+  }
+}
