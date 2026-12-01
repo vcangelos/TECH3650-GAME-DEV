@@ -41,3 +41,8 @@ In development. Additional gameplay improvements, multiplayer testing, and final
 Team 4 — TECH3650 Game Development
 Kean University
 Fall 2026
+
+
+## Project Management
+
+Trello Board: [Starbound Escape - Team 4](https://trello.com/b/OR6t4TTn/starbound-escape-team-4)
