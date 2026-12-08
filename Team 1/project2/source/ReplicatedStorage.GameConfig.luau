@@ -28,6 +28,7 @@ Config.MIN_THROW_POWER = 40 -- studs/second at a quick tap
 Config.MAX_THROW_POWER = 110 -- studs/second at a full charge
 Config.CHARGE_TIME = 1.2 -- seconds of holding to reach full power
 Config.REGRAB_COOLDOWN = 1.5 -- seconds before the thrower can pick their own throw back up
+Config.THROW_LOB_LIFT = 0.22 -- natural upward arc added to camera aim so you aim AT the hoop instead of empty sky
 
 -- TRAJECTORY PREVIEW (client-side solid arc while charging) ----------------------
 Config.TRAJECTORY = {

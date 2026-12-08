@@ -29,6 +29,8 @@ local TEAM_COLORS = {
 }
 local BALL_COLOR = Color3.fromRGB(255, 208, 64)
 local TWO_PT_COLOR = Color3.fromRGB(96, 232, 255)
+local ON_TARGET_COLOR = Color3.fromRGB(46, 255, 128)
+local BLOCKED_COLOR = Color3.fromRGB(255, 82, 82)
 local NEUTRAL = Color3.fromRGB(238, 241, 247)
 local WARNING = Color3.fromRGB(255, 168, 60)
 local HAZARD_AMBER = Color3.fromRGB(255, 126, 58)
@@ -50,6 +52,7 @@ local cardPanel = card:WaitForChild("Panel")
 local tierBadge = timerBox:FindFirstChild("TierBadge")
 local chargeBar = statusPanel:FindFirstChild("ChargeBar")
 local chargeFill = chargeBar and chargeBar:FindFirstChild("Fill")
+local aimReticle = gui:FindFirstChild("AimReticle")
 
 -- World marker templates copied into PlayerGui
 local templates = gui:WaitForChild("MarkerTemplates")
@@ -277,13 +280,25 @@ local function updateBallStatus()
 		if isCharging then
 			showCharge = true
 			local pct = math.floor((player:GetAttribute("ThrowCharge") or 0) * 100 + 0.5)
-			if inTwoPt then
+			local onTarget = player:GetAttribute("ThrowOnTarget") == true
+			local blocked = player:GetAttribute("ThrowBlocked") == true
+			if onTarget then
+				status = if inTwoPt
+					then "ON TARGET! RELEASE FOR +2 PTS!"
+					else "ON TARGET! RELEASE FOR +1 PT!"
+				hint = "Locked onto enemy ring (" .. tostring(dist or 0) .. " studs)  \u{2022}  Power: " .. tostring(pct) .. "%"
+				accent = ON_TARGET_COLOR
+			elseif blocked then
+				status = "SHOT BLOCKED — AIM HIGHER!"
+				hint = "Obstacle in path  \u{2022}  Power: " .. tostring(pct) .. "%  \u{2022}  RMB / Q to cancel"
+				accent = BLOCKED_COLOR
+			elseif inTwoPt then
 				status = "CHARGING 2-PT SHOT (" .. tostring(dist) .. " STUDS)"
-				hint = "Release to launch!  •  Power: " .. tostring(pct) .. "%"
-				accent = TWO_PT_COLOR
+				hint = "Aim until arc turns green  \u{2022}  " .. tostring(pct) .. "%  \u{2022}  RMB / Q to cancel"
+				accent = BALL_COLOR
 			else
 				status = "CHARGING SHOT (" .. tostring(dist or 0) .. " STUDS)"
-				hint = "1-pt range (step back to " .. Config.THROW_SCORE_DISTANCE .. "+ studs for 2 pts)  •  " .. tostring(pct) .. "%"
+				hint = "1-pt range (" .. Config.THROW_SCORE_DISTANCE .. "+ studs = 2 pts)  \u{2022}  " .. tostring(pct) .. "%  \u{2022}  RMB / Q cancel"
 				accent = WARNING
 			end
 		else
@@ -320,6 +335,56 @@ local function updateBallStatus()
 			local t = math.clamp(player:GetAttribute("ThrowCharge") or 0, 0, 1)
 			chargeFill.Size = UDim2.fromScale(math.max(0.03, t), 1)
 			chargeFill.BackgroundColor3 = accent
+		end
+	end
+
+	if aimReticle then
+		local iCarryNow = onboardingDone
+			and phase == "Playing"
+			and state == "Carried"
+			and carrierName == player.Name
+		aimReticle.Visible = iCarryNow
+		if iCarryNow then
+			local outer = aimReticle:FindFirstChild("OuterRing")
+			local badge = aimReticle:FindFirstChild("Badge")
+			local cancelHint = aimReticle:FindFirstChild("CancelHint")
+			local dot = aimReticle:FindFirstChild("CenterDot")
+			local isChargingNow = player:GetAttribute("ThrowCharging") == true
+			local onTargetNow = player:GetAttribute("ThrowOnTarget") == true
+			local blockedNow = player:GetAttribute("ThrowBlocked") == true
+			local inTwoPtNow = player:GetAttribute("ThrowInTwoPointRange") == true
+			local pct = math.floor((player:GetAttribute("ThrowCharge") or 0) * 100 + 0.5)
+			local rColor = if onTargetNow
+				then ON_TARGET_COLOR
+				elseif blockedNow then BLOCKED_COLOR
+				elseif inTwoPtNow then BALL_COLOR
+				else WARNING
+			if dot then
+				dot.BackgroundColor3 = if isChargingNow then rColor else Color3.new(1, 1, 1)
+			end
+			if outer then
+				outer.Visible = isChargingNow
+				local sz = if onTargetNow then 50 else math.floor(32 + (pct / 100) * 16)
+				outer.Size = UDim2.fromOffset(sz, sz)
+				local st = outer:FindFirstChild("RingStroke")
+				if st then st.Color = rColor end
+			end
+			if badge then
+				badge.Visible = isChargingNow
+				badge.TextColor3 = rColor
+				local bs = badge:FindFirstChild("BadgeStroke")
+				if bs then bs.Color = rColor end
+				if onTargetNow then
+					badge.Text = if inTwoPtNow then "SWISH! +2 PTS" else "SWISH! +1 PT"
+				elseif blockedNow then
+					badge.Text = "BLOCKED (" .. pct .. "%)"
+				else
+					badge.Text = pct .. "%  \u{2022}  " .. (if inTwoPtNow then "2-PT" else "1-PT")
+				end
+			end
+			if cancelHint then
+				cancelHint.Visible = isChargingNow
+			end
 		end
 	end
 end
@@ -535,7 +600,7 @@ player:GetPropertyChangedSignal("Team"):Connect(function()
 	updateTeamLine()
 	refreshAll()
 end)
-for _, attr in { "ThrowCharging", "ThrowCharge", "ThrowDistance", "ThrowInTwoPointRange" } do
+for _, attr in { "ThrowCharging", "ThrowCharge", "ThrowDistance", "ThrowInTwoPointRange", "ThrowOnTarget", "ThrowBlocked" } do
 	player:GetAttributeChangedSignal(attr):Connect(updateBallStatus)
 end
 

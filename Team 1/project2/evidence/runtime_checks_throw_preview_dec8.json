@@ -1,0 +1,36 @@
+{
+  "setup": {
+    "team": "Red",
+    "stand": [
+      -12,
+      26.5,
+      179
+    ],
+    "enemy": "Blue"
+  },
+  "aim_solution": {
+    "distToRing": 64.3,
+    "wantPitchDeg": 42.4,
+    "camPitchDeg": 33
+  },
+  "swish_lock_on": {
+    "charge": 1,
+    "dist": 64,
+    "calloutVis": true,
+    "reticleBadge": "75% \u2022 2-PT",
+    "enabledBeads": 8,
+    "hudStatus": "ON TARGET! RELEASE FOR +2 PTS!",
+    "calloutText": "SWISH! +2 PTS",
+    "inTwoPt": true,
+    "enabledBeams": 28,
+    "blocked": false,
+    "charging": true,
+    "onTarget": true
+  },
+  "after_swish_release": {
+    "toast": "BLUE SCORED!",
+    "ballState": "Center",
+    "score": 2
+  },
+  "console": "BreakBricks: round 1 started (MotionTier=0)\nBreakBricks: funnybot78 scored 2 (Throw2) for Red (2/6)"
+}
