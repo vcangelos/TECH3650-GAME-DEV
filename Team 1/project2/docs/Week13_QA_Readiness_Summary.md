@@ -37,3 +37,20 @@
 - Ranged weapons / additional gear beyond `ClassicSword`
 - 5v5 AI bots
 - Additional cosmetic skins or extra arena themes
+
+---
+
+## 4. December 8, 2026 Update — Resolution, Polish & End-to-End Verification (Cloud Version 134)
+
+Ahead of the December 8 independent playtest, Frankie implemented the Best 3 of 5 match format (`SCORE_TO_WIN = 6`), round-based `MotionTier` obstacle escalation (Round 1 static, Round 2 vertical platforms, Round 3+ all obstacles), and slam (+1) vs. 30+ stud long-throw (+2) point differential. Matthew then ran a full bug-test, fix, and visual/UI polish pass saved to Team Create **version 134**:
+
+- **Week 13 Issue 1 — RESOLVED:** Added `BallState == "Thrown"` handling (`BALL IN FLIGHT` + reset timer) in `HUDController.luau`, plus live 2-PT range callouts and a throw charge bar.
+- **Week 13 Issue 2 — RESOLVED:** Set `BallAntigravity.RelativeTo = Enum.ActuatorRelativeTo.World`, `ApplyAtCenterOfMass = true`, and server network ownership in `BreakBricksServer.luau`.
+- **Additional Bugs Fixed & Verified (v134):**
+  1. Rewrote `AerialObstacleMotion.luau` onto a deterministic `Heartbeat` sine loop so Round 1 obstacles start at exact `HomeCFrame` (`0.000` stud error instead of 6–18 studs off-center), players can ride moving platforms cleanly (`AssemblyLinearVelocity`), and match resets glide smoothly back to home.
+  2. Fixed HUD text clipping on `OnboardingCard.Rules` (was 99px overflow) and `ScoreBar.TimerBox.Goal` (was 12px overflow); added crisp gold `RoundPips` and a live `TierBadge`; removed stray empty `StarterGui.ScreenGui`.
+  3. Eliminated the double 10-second intermission when clinching Best 3 of 5 so `BreakBricksServer` transitions directly into `Phase = "MatchOver"` with a live `NextRoundAt` countdown.
+  4. Added Heartbeat 3-point segment-sweep ring detection so max-speed `110 stud/s` throws cannot tunnel through `ScoreZone`.
+  5. Pooled `ThrowBallClient` arc segments (zero per-frame part allocations), guarded `MouseButton1` throws when `ClassicSword` is equipped (`E` always throws), and added disconnect/team-swap throw guards + ForceField ordering fix.
+- **Visual Polish:** Upgraded lighting, mowed `Grass` pitch + court markings, framed concrete Red/Blue towers with banners and gold 2-PT roof lines, ring stanchions, dynamic neon `MotionStrip` obstacle indicators, invisible containment walls, stadium grandstands, corner floodlights, and outer scenery.
+- **Automated Playtest Evidence:** Full 3-round Best-of-5 Studio playtest passed with zero Luau errors ([`../evidence/runtime_checks_dec8.json`](../evidence/runtime_checks_dec8.json) and screenshots `06`–`09` in `../evidence/`).

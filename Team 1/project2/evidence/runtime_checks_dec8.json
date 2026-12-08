@@ -1,0 +1,243 @@
+{
+  "start_play": "Game Started",
+  "round1_static": {
+    "activePairs": 0,
+    "player": "funnybot78",
+    "phase": "Playing",
+    "tier": 0,
+    "team": "Red",
+    "round": 1,
+    "obs": [
+      {
+        "name": "FloatingStone_1",
+        "dist": 0
+      },
+      {
+        "name": "HighStoneDrift_1",
+        "dist": 0
+      },
+      {
+        "name": "FlankWoodGate_1",
+        "dist": 0
+      },
+      {
+        "name": "FloatingStone_-1",
+        "dist": 0
+      },
+      {
+        "name": "HighStoneDrift_-1",
+        "dist": 0
+      },
+      {
+        "name": "FlankWoodGate_-1",
+        "dist": 0
+      },
+      {
+        "name": "HighThrowBlocker",
+        "dist": 0
+      }
+    ],
+    "maxDistFromHome": 0
+  },
+  "img_onboarding": "C:\\Users\\matth\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\80e3ce04-196e-4729-8c5a-bb599e1a6f4b\\scratch\\play_after_onboarding.png",
+  "ui_text_fits": {
+    "allFit": true,
+    "labels": [
+      {
+        "name": "TimerBox.Time",
+        "boundsY": 24,
+        "absY": 27,
+        "fits": true,
+        "absX": 176,
+        "boundsX": 46
+      },
+      {
+        "name": "TimerBox.Goal",
+        "boundsY": 11,
+        "absY": 15,
+        "fits": true,
+        "absX": 164,
+        "boundsX": 112
+      },
+      {
+        "name": "TimerBox.TierBadge",
+        "boundsY": 10,
+        "absY": 14,
+        "fits": true,
+        "absX": 164,
+        "boundsX": 68
+      },
+      {
+        "name": "BlueBox.TeamName",
+        "boundsY": 12,
+        "absY": 16,
+        "fits": true,
+        "absX": 130,
+        "boundsX": 30
+      },
+      {
+        "name": "RedBox.TeamName",
+        "boundsY": 12,
+        "absY": 16,
+        "fits": true,
+        "absX": 130,
+        "boundsX": 57
+      },
+      {
+        "name": "Panel.Title",
+        "boundsY": 50,
+        "absY": 52,
+        "fits": true,
+        "absX": 658,
+        "boundsX": 322
+      },
+      {
+        "name": "Panel.Tagline",
+        "boundsY": 40,
+        "absY": 48,
+        "fits": true,
+        "absX": 602,
+        "boundsX": 576
+      },
+      {
+        "name": "Panel.Rules",
+        "boundsY": 29,
+        "absY": 44,
+        "fits": true,
+        "absX": 602,
+        "boundsX": 454
+      },
+      {
+        "name": "Panel.TeamLine",
+        "boundsY": 18,
+        "absY": 26,
+        "fits": true,
+        "absX": 602,
+        "boundsX": 451
+      }
+    ]
+  },
+  "pickup": {
+    "carrier": "funnybot78",
+    "ballState": "Carried",
+    "hasBall": true
+  },
+  "carry_hud": {
+    "status": "YOU HAVE THE BALL  \u2022  2-PT RANGE",
+    "ballStatusVisible": true,
+    "onboardingVisible": false,
+    "hint": "Hold E / Click to shoot for 2 pts (113 studs), or slam into BLUE ring!"
+  },
+  "img_carrying": "C:\\Users\\matth\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\80e3ce04-196e-4729-8c5a-bb599e1a6f4b\\scratch\\play_after_carrying.png",
+  "throw_physics_and_hud": {
+    "hudStatus": "BALL IN FLIGHT",
+    "vfCenterOfMass": true,
+    "hudHint": "Track the shot or intercept! Resets in 10s",
+    "ballState": "Thrown",
+    "vfRelativeTo": "Enum.ActuatorRelativeTo.World",
+    "trailEnabled": true
+  },
+  "slam_test": {
+    "slamDelta": 1,
+    "enemy": "Blue",
+    "s0": 0,
+    "zonePos": [
+      38,
+      61.900001525878906,
+      158
+    ],
+    "afterSlam": 1
+  },
+  "close_throw_test": {
+    "before": 1,
+    "after": 2,
+    "dist": 16.3,
+    "toast": "YOU SCORED +1!",
+    "delta": 1
+  },
+  "long_throw_test": {
+    "before": 2,
+    "after": 4,
+    "dist": 48.7,
+    "toast": "LONG SHOT! YOU SCORED +2!",
+    "delta": 2
+  },
+  "end_round_1": {
+    "hasForceField": true,
+    "blueWins": 0,
+    "nextRoundIn": 9.5,
+    "redWins": 1,
+    "phase": "RoundOver",
+    "round": 1,
+    "winner": "Red",
+    "matchWinner": ""
+  },
+  "round_2_tier1": {
+    "stripMats": {
+      "HighThrowBlocker": "Enum.Material.SmoothPlastic",
+      "FlankWoodGate_1": "Enum.Material.SmoothPlastic",
+      "FlankWoodGate_-1": "Enum.Material.SmoothPlastic",
+      "FloatingStone_1": "Enum.Material.Neon",
+      "HighStoneDrift_1": "Enum.Material.SmoothPlastic",
+      "HighStoneDrift_-1": "Enum.Material.SmoothPlastic",
+      "FloatingStone_-1": "Enum.Material.Neon"
+    },
+    "activePairs": 2,
+    "vertMaxMove": 6,
+    "tier": 1,
+    "phase": "Playing",
+    "round": 2,
+    "horizMaxMove": 0,
+    "hasForceField": false
+  },
+  "end_round_2": {
+    "hasForceField": true,
+    "blueWins": 0,
+    "nextRoundIn": 9.6,
+    "redWins": 2,
+    "phase": "RoundOver",
+    "round": 2,
+    "winner": "Red",
+    "matchWinner": ""
+  },
+  "round_3_tier2": {
+    "vertMaxMove": 5.76,
+    "tier": 2,
+    "phase": "Playing",
+    "round": 3,
+    "horizMaxMove": 12,
+    "activePairs": 7
+  },
+  "round_3_hud": {
+    "tierBadge": "ALL HAZARDS ACTIVE",
+    "tierFits": true,
+    "goal": "ROUND 3/5 \u2022 FIRST TO 6",
+    "goalFits": true
+  },
+  "img_round3": "C:\\Users\\matth\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\80e3ce04-196e-4729-8c5a-bb599e1a6f4b\\scratch\\play_after_round3.png",
+  "end_round_3_matchover": {
+    "hasForceField": true,
+    "blueWins": 0,
+    "nextRoundIn": 9.5,
+    "redWins": 3,
+    "phase": "MatchOver",
+    "round": 3,
+    "winner": "Red",
+    "matchWinner": "Red"
+  },
+  "matchover_hud": {
+    "status": "RED WINS THE MATCH!",
+    "toast": "RED WINS THE MATCH!",
+    "hint": "New match starting in 10s"
+  },
+  "new_match_reset": {
+    "blueWins": 0,
+    "redWins": 0,
+    "phase": "Playing",
+    "round": 1,
+    "tier": 0,
+    "maxDistFromHome": 0
+  },
+  "console": "BreakBricks: round 1 started (MotionTier=0)\n[Roblox][sabuiltin_Assistant.rbxm.Assistant.Src.toolInit] Assistant plugin version changed from 93214a3 to 9062069. This may cause instability when using Assistant or the MCP server. Please restart Roblox Studio to fix.\n[Roblox][sabuiltin_Assistant.rbxm.Assistant.Src.toolInit] Assistant plugin version changed from 93214a3 to 9062069. This may cause instability when using Assistant or the MCP server. Please restart Roblox Studio to fix.\nBreakBricks: funnybot78 scored 1 (Slam) for Red (1/6)\nBreakBricks: funnybot78 scored 1 (Throw1) for Red (2/6)\nBreakBricks: funnybot78 scored 2 (Throw2) for Red (4/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (5/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (6/6)\nBreakBricks: round 1 ended, winner: Red (series 1-0)\nBreakBricks: round 2 started (MotionTier=1)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (1/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (2/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (3/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (4/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (5/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (6/6)\nBreakBricks: round 2 ended, winner: Red (series 2-0)\nBreakBricks: round 3 started (MotionTier=2)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (1/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (2/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (3/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (4/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (5/6)\nBreakBricks: funnybot78 scored 1 (Slam) for Red (6/6)\nBreakBricks: match over, winner: Red (3-0)\nBreakBricks: round 1 started (MotionTier=0)",
+  "stop_play": "Game Stopped"
+}

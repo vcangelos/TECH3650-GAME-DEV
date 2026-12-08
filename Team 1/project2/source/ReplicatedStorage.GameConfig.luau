@@ -7,10 +7,17 @@
 local Config = {}
 
 -- MATCH RULES ----------------------------------------------------------------
-Config.SCORE_TO_WIN = 3 -- first team to this many points wins the round
+Config.SCORE_TO_WIN = 6 -- first team to this many points wins the round
 Config.ROUND_TIME = 300 -- seconds (5 minutes)
 Config.INTERMISSION = 10 -- seconds between rounds (everyone gets a ForceField)
-Config.DROP_RESET = 10 -- seconds before a dropped ball goes back to the center pad
+Config.DROP_RESET = 10 -- seconds before a dropped or thrown ball returns to center
+
+-- MATCH FORMAT -----------------------------------------------------------------
+Config.ROUNDS_TO_WIN = 3 -- round wins needed to take the match (best 3 of 5)
+Config.MAX_ROUNDS = 5 -- the match ends after this many rounds at the latest
+
+-- SCORING ----------------------------------------------------------------------
+Config.THROW_SCORE_DISTANCE = 30 -- a thrown goal from at least this many studs away scores 2 points instead of 1
 
 -- BALL -----------------------------------------------------------------------
 Config.PICKUP_RANGE = 5 -- studs between a player and the ball to grab it
@@ -28,7 +35,9 @@ Config.TRAJECTORY = {
 	MAX_DOTS = 40, -- arc length cap so a maxed throw can't paint the whole map
 	LINE_WIDTH = 0.3, -- stud thickness of the solid line
 	COLOR_START = Color3.fromRGB(255, 220, 90), -- gold at low charge...
-	COLOR_END = Color3.fromRGB(255, 90, 60), -- ...shifting to hot red at full charge
+	COLOR_END = Color3.fromRGB(255, 90, 60), -- ...shifting to hot red at full charge (1-pt range)
+	COLOR_LONG_START = Color3.fromRGB(120, 235, 255), -- bright sky cyan at low charge in 2-pt range...
+	COLOR_LONG_END = Color3.fromRGB(255, 215, 65), -- ...shifting to blazing gold at full charge (2-pt range)
 }
 
 -- BALL PHYSICS (basketball-like bounce) ----------------------------------------
@@ -43,9 +52,9 @@ Config.BALL_GRAVITY_SCALE = 0.6 -- fraction of normal gravity the ball feels in 
 -- Properties window when revising after a playtest.
 Config.UI = {
 	ONBOARDING_SECONDS = 10, -- how long the title card stays up after joining
-	ONBOARDING_FADE_SECONDS = 1, -- length of the fade-out
+	ONBOARDING_FADE_SECONDS = 0.8, -- length of the fade-out
 	TITLE = "BREAKBRICKS",
-	TAGLINE = "Grab the ball and slam it into the enemy team's ring!",
+	TAGLINE = "Slam the ball into the enemy ring (1 pt), or hold E / Click to sink a long throw (2 pts)!",
 	TOAST_SECONDS = 3, -- how long pop-up messages like "BLUE SCORED!" stay up
 	SHOW_MARKER_DISTANCE = true, -- show "42 studs" under the ball/ring markers
 }

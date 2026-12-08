@@ -4,48 +4,32 @@
 -- Project 1 Capture the Flag script. The old script is kept (disabled) in
 -- ServerStorage > Legacy_Project1_CTF > Scripts for reference.
 --
--- Kept from Project 1: the round loop, the 5-minute timer, first to 3 wins,
--- intermission ForceFields, the Wins/Losses leaderboard, and rebuilding the
--- objective from scratch instead of moving it.
--- Changed: the two flags are replaced by ONE neutral ball, and each team has ONE
--- scoring ring on top of its tower.
---
--- How a round goes:
---   1. The ball appears on the pad in the middle of the arena.
---   2. Walk into the ball to grab it. It floats above your head so everyone can
---      see who has it.
---   3. Carry it into the ENEMY team's ring (on top of their tower) for 1 point,
---      or press E / Left Click to throw it -- a thrown ball that lands in the
---      enemy ring also scores. The ball goes back to the center pad after a goal.
---   4. If the carrier dies, the ball drops where they fell and anyone can grab it.
---      If nobody does within DROP_RESET seconds, it goes back to the center pad.
---   5. First team to SCORE_TO_WIN, or the higher score when time runs out, wins.
+-- How a match goes:
+--   1. Best ROUNDS_TO_WIN of MAX_ROUNDS rounds (best 3 of 5 by default).
+--   2. First team to SCORE_TO_WIN points (6) or leading when ROUND_TIME runs out
+--      wins the round.
+--   3. Carrying the ball into the enemy ring (slam) scores 1 point.
+--      Throwing the ball into the enemy ring from THROW_SCORE_DISTANCE (30+ studs)
+--      scores 2 points; a close throw (< 30 studs) scores 1 point.
+--   4. Moving obstacles ramp up each round:
+--        Round 1 = static, Round 2 = vertical platforms move, Round 3+ = all move.
 --
 -- The HUD (StarterGui > BreakBricksHUD) reads the match from Attributes on
--- ReplicatedStorage > MatchState, so this script never touches the GUI directly:
---   Phase        "Starting", "Playing" or "RoundOver"
---   Round        round number
---   TimeLeft     seconds left in the round
---   RedScore / BlueScore / ScoreToWin
---   BallState    "Center", "Carried", "Dropped", "Thrown" or "None" (between rounds)
---   BallCarrier  name of the player holding the ball ("" if nobody)
---   BallTeam     team of the player holding the ball ("" if nobody)
---   BallResetAt  server time when a dropped ball returns to center (0 otherwise)
---   Winner       "Red", "Blue", "Tie" or ""
---   NextRoundAt  server time when the next round starts (during RoundOver)
--- One-time messages (pickups, drops, goals, round results) go out on the
--- ReplicatedStorage > Announce RemoteEvent.
+-- ReplicatedStorage > MatchState, so this script never touches the GUI directly.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("GameConfig"))
 
 -- SETTINGS -------------------------------------------------------------------
--- The numbers live in ReplicatedStorage > GameConfig so the HUD shows the same rules.
 
 local SCORE_TO_WIN = Config.SCORE_TO_WIN
+local ROUNDS_TO_WIN = Config.ROUNDS_TO_WIN
+local MAX_ROUNDS = Config.MAX_ROUNDS
+local THROW_SCORE_DISTANCE = Config.THROW_SCORE_DISTANCE
 local ROUND_TIME = Config.ROUND_TIME
 local INTERMISSION = Config.INTERMISSION
 local DROP_RESET = Config.DROP_RESET
@@ -55,7 +39,6 @@ local MIN_THROW_POWER = Config.MIN_THROW_POWER
 local MAX_THROW_POWER = Config.MAX_THROW_POWER
 local REGRAB_COOLDOWN = Config.REGRAB_COOLDOWN
 local BALL_HOVER = 2.5 -- how high the ball floats above the center pad
-local CHECK_EVERY = 0.1 -- seconds between pickup/scoring checks
 
 local PLAYING_TEAMS = { Red = true, Blue = true } -- Spectators can't touch the ball
 
@@ -69,16 +52,25 @@ local rings = {
 }
 local ballTemplate = ServerStorage:WaitForChild("BallTemplate")
 
+local arena = workspace:FindFirstChild("Arena")
+local floatingObstacles = arena and arena:FindFirstChild("FloatingObstacles")
+
 -- SHARED STATE FOR THE HUD -----------------------------------------------------
 
 local matchState = Instance.new("Folder")
 matchState.Name = "MatchState"
 matchState:SetAttribute("Phase", "Starting")
 matchState:SetAttribute("Round", 0)
+matchState:SetAttribute("MaxRounds", MAX_ROUNDS)
+matchState:SetAttribute("MotionTier", 0)
 matchState:SetAttribute("TimeLeft", ROUND_TIME)
 matchState:SetAttribute("RedScore", 0)
 matchState:SetAttribute("BlueScore", 0)
 matchState:SetAttribute("ScoreToWin", SCORE_TO_WIN)
+matchState:SetAttribute("RoundsToWin", ROUNDS_TO_WIN)
+matchState:SetAttribute("RedRoundWins", 0)
+matchState:SetAttribute("BlueRoundWins", 0)
+matchState:SetAttribute("MatchWinner", "")
 matchState:SetAttribute("BallState", "None")
 matchState:SetAttribute("BallCarrier", "")
 matchState:SetAttribute("BallTeam", "")
@@ -101,14 +93,17 @@ local intermissionActive = false
 local round = 0
 
 local ball = nil -- the ball Part that's in the world right now
+local prevBallPos = nil -- previous Heartbeat position for anti-tunneling ring sweep
 local carrier = nil -- the Player holding the ball, or nil
-local ballVersion = 0 -- goes up whenever the ball changes hands, so old reset timers know they're stale
-local lastThrower = nil -- the Player who last threw the ball, so thrown goals credit them
+local ballVersion = 0 -- increments whenever ball state changes so stale timers cancel
+local lastThrower = nil -- the Player who last threw the ball
+local lastThrowerName = ""
+local lastThrowerTeam = nil -- team name at throw time (protects against team swap / disconnect mid-flight)
+local lastThrowOrigin = nil -- where they threw it from, so long throws score 2 points
 local noPickupUntil = 0 -- server time before which the thrower can't re-grab their throw
 
 -- HELPERS --------------------------------------------------------------------
 
--- The player's HumanoidRootPart if they're alive, otherwise nil
 local function getLivingRoot(player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -127,8 +122,6 @@ local function enemyOf(teamName)
 	return if teamName == "Red" then "Blue" else "Red"
 end
 
--- Same cosmetic explosion Project 1 used for flag events: no blast pressure,
--- so it can't fling or hurt anyone
 local function playEffect(position)
 	local explosion = Instance.new("Explosion")
 	explosion.Position = position
@@ -137,29 +130,28 @@ local function playEffect(position)
 	explosion.Parent = workspace
 end
 
-local function setBallState(state, player)
+local function setBallState(state, player, teamOverride)
 	matchState:SetAttribute("BallState", state)
 	matchState:SetAttribute("BallCarrier", if player then player.Name else "")
-	matchState:SetAttribute("BallTeam", if player and player.Team then player.Team.Name else "")
-	if state ~= "Dropped" then
+	local teamName = teamOverride or (if player and player.Team then player.Team.Name else "")
+	matchState:SetAttribute("BallTeam", teamName)
+	if state ~= "Dropped" and state ~= "Thrown" then
 		matchState:SetAttribute("BallResetAt", 0)
 	end
 end
 
 -- BALL -----------------------------------------------------------------------
 
--- Like the Project 1 flags, the ball is rebuilt from a template instead of being
--- moved, so a ball that fell out of the world with its carrier can't break the game.
--- loose = true gives it real physics so it falls, bounces and rolls like a basketball.
 local function spawnBall(position, loose)
 	if ball then
 		ball:Destroy()
 	end
 	ball = ballTemplate:Clone()
 	ball.Name = "Ball"
-	-- Basketball-like bounce: high elasticity, low friction
 	ball.CustomPhysicalProperties = PhysicalProperties.new(
-		Config.BALL_DENSITY, Config.BALL_FRICTION, Config.BALL_ELASTICITY
+		Config.BALL_DENSITY,
+		Config.BALL_FRICTION,
+		Config.BALL_ELASTICITY
 	)
 	if loose then
 		ball.Anchored = false
@@ -169,14 +161,15 @@ local function spawnBall(position, loose)
 		ball.CanCollide = false
 	end
 	if loose then
-		-- Cancel part of gravity so charged throws fly higher and hang longer.
-		-- The force is set from the ball's mass, so it scales with BALL_DENSITY.
+		-- Cancel part of gravity in WORLD +Y space so ball spin never tilts the force.
 		local attachment = Instance.new("Attachment")
 		attachment.Name = "BallAntigravityAttachment"
 		attachment.Parent = ball
 		local antigravity = Instance.new("VectorForce")
 		antigravity.Name = "BallAntigravity"
 		antigravity.Attachment0 = attachment
+		antigravity.RelativeTo = Enum.ActuatorRelativeTo.World
+		antigravity.ApplyAtCenterOfMass = true
 		antigravity.Force = Vector3.new(
 			0,
 			(1 - Config.BALL_GRAVITY_SCALE) * ball:GetMass() * workspace.Gravity,
@@ -186,39 +179,47 @@ local function spawnBall(position, loose)
 	end
 	ball.CFrame = CFrame.new(position)
 	ball.Parent = workspace
+	if loose then
+		pcall(function()
+			ball:SetNetworkOwner(nil) -- keep thrown/dropped physics 100% server-authoritative
+		end)
+	end
+	prevBallPos = position
 end
 
--- Take the ball out of the world and clear whoever was holding it
 local function removeBall()
 	if ball then
 		ball:Destroy()
 		ball = nil
 	end
+	prevBallPos = nil
 	if carrier then
 		carrier:SetAttribute("HasBall", nil)
 		carrier = nil
 	end
 	lastThrower = nil
+	lastThrowerName = ""
+	lastThrowerTeam = nil
+	lastThrowOrigin = nil
 	noPickupUntil = 0
 	ballVersion += 1
 end
 
--- A fresh ball on the center pad. The pad is a cylinder lying on its side, so its
--- thickness is Size.X.
 local function ballToCenter()
 	removeBall()
 	spawnBall(ballPad.Position + Vector3.new(0, ballPad.Size.X / 2 + BALL_HOVER, 0), false)
 	setBallState("Center")
 end
 
--- Weld the ball above the carrier's head
 local function pickUp(player, root)
 	ballVersion += 1
 	carrier = player
 	lastThrower = nil
+	lastThrowerName = ""
+	lastThrowerTeam = nil
+	lastThrowOrigin = nil
 	player:SetAttribute("HasBall", true)
 
-	-- Stop the antigravity force while carried, or it would lift the carrier
 	local antigravity = ball:FindFirstChild("BallAntigravity")
 	if antigravity then
 		antigravity.Enabled = false
@@ -226,7 +227,7 @@ local function pickUp(player, root)
 
 	ball.CFrame = root.CFrame * CFrame.new(0, CARRY_HEIGHT, 0)
 	ball.CanCollide = false
-	ball.Massless = true -- otherwise carrying it would slow the player down
+	ball.Massless = true
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = root
 	weld.Part1 = ball
@@ -237,7 +238,6 @@ local function pickUp(player, root)
 	announce:FireAllClients("Pickup", player.Name, player.Team.Name)
 end
 
--- If nobody grabs a loose ball in time, send it back to the center pad
 local function armBallReset()
 	matchState:SetAttribute("BallResetAt", workspace:GetServerTimeNow() + DROP_RESET)
 	local myVersion = ballVersion
@@ -249,20 +249,18 @@ local function armBallReset()
 	end)
 end
 
--- Carrier died, respawned or left: the ball drops with real physics and bounces
--- where they fell
 local function dropBall(player)
 	if carrier ~= player then
-		return -- they weren't holding it
+		return
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local dropFrom = root and root.Position
 	local teamName = if player.Team then player.Team.Name else ""
-	removeBall() -- also clears the carrier
+	removeBall()
 
 	if not roundActive or winner then
-		return -- between rounds, startRound() puts a new ball out
+		return
 	end
 
 	if not dropFrom then
@@ -279,13 +277,6 @@ end
 
 -- THROWING ---------------------------------------------------------------------
 
--- The carrier asked to throw (ThrowBallClient fires ThrowBall on releasing E /
--- Left Click, with the charge level as a power value and the camera's full look
--- direction as the aim, so the ball can be lobbed upward, fired downward or
--- thrown anywhere in between). The server validates everything: the sender must
--- actually be carrying the ball, the aim must be a usable direction, and the
--- power is clamped to the configured range so a modified client can't throw
--- superhuman distances.
 throwBallEvent.OnServerEvent:Connect(function(player, aimDirection, power)
 	if carrier ~= player or not roundActive or winner or not ball then
 		return
@@ -293,36 +284,39 @@ throwBallEvent.OnServerEvent:Connect(function(player, aimDirection, power)
 	if typeof(aimDirection) ~= "Vector3" then
 		return
 	end
-	if typeof(power) ~= "number" or power ~= power then -- reject NaN/missing values
+	if typeof(power) ~= "number" or power ~= power then
 		power = MIN_THROW_POWER
 	end
 	power = math.clamp(power, MIN_THROW_POWER, MAX_THROW_POWER)
-	if aimDirection.Magnitude ~= aimDirection.Magnitude -- NaN direction
-		or aimDirection.Magnitude < 0.05 then
-		return -- no usable direction
+	if aimDirection.Magnitude ~= aimDirection.Magnitude or aimDirection.Magnitude < 0.05 then
+		return
 	end
 	local aim = aimDirection.Unit
 
 	local root = getLivingRoot(player)
-	if not root then
+	if not root or not isPlaying(player) then
 		return
 	end
 
-	local teamName = if player.Team then player.Team.Name else ""
-	removeBall() -- destroys the welded ball and clears the carrier
+	local teamName = player.Team.Name
+	local throwerName = player.Name
+	local origin = root.Position
+	removeBall()
 
-	-- A fresh physics ball launched straight along the camera aim
-	spawnBall(root.Position + Vector3.new(0, 3, 0) + aim * 2, true)
+	spawnBall(origin + Vector3.new(0, 3, 0) + aim * 2, true)
 	ball.AssemblyLinearVelocity = aim * power
 
 	lastThrower = player
+	lastThrowerName = throwerName
+	lastThrowerTeam = teamName
+	lastThrowOrigin = origin
 	noPickupUntil = workspace:GetServerTimeNow() + REGRAB_COOLDOWN
-	setBallState("Thrown")
+	setBallState("Thrown", nil, teamName)
 	armBallReset()
-	announce:FireAllClients("Throw", player.Name, teamName)
+	announce:FireAllClients("Throw", throwerName, teamName)
 end)
 
--- FORCEFIELD DURING INTERMISSION (unchanged from Project 1) ----------------------
+-- FORCEFIELD DURING INTERMISSION ----------------------------------------------
 
 local function protectPlayer(player)
 	local character = player.Character
@@ -344,7 +338,6 @@ local function removeProtection(player)
 	end
 end
 
--- Shield everyone as soon as the round is decided
 local function beginIntermission()
 	if intermissionActive then
 		return
@@ -358,9 +351,6 @@ end
 
 -- SCORING --------------------------------------------------------------------
 
--- Is a position inside a ring's score zone? The zone is a cylinder whose axis is
--- the part's X axis, so depth is measured along X and the radius across Y and Z.
--- A little extra room makes fast dunks count.
 local function insideRing(zone, position)
 	local offset = zone.CFrame:PointToObjectSpace(position)
 	local depth = zone.Size.X / 2 + 2
@@ -368,62 +358,109 @@ local function insideRing(zone, position)
 	return math.abs(offset.X) <= depth and Vector2.new(offset.Y, offset.Z).Magnitude <= radius
 end
 
-local function score(player)
-	local teamName = player.Team.Name
+local function segmentHitsRing(zone, fromPos, toPos)
+	if insideRing(zone, toPos) then
+		return true
+	end
+	if not fromPos then
+		return false
+	end
+	local delta = toPos - fromPos
+	if delta.Magnitude <= 0.5 then
+		return false
+	end
+	-- Sample along the frame motion so 110 stud/s throws can never tunnel through the ring
+	for _, t in { 0.25, 0.5, 0.75 } do
+		if insideRing(zone, fromPos + delta * t) then
+			return true
+		end
+	end
+	return false
+end
+
+local function score(scorerPlayer, scorerName, teamName, points, scoreType, throwDist)
+	points = points or 1
+	scoreType = scoreType or "Slam"
 	local zone = rings[enemyOf(teamName)]
 	removeBall()
 	playEffect(zone.Position)
 
-	player.leaderstats.Points.Value += 1
-	local newScore = matchState:GetAttribute(teamName .. "Score") + 1
+	if scorerPlayer and scorerPlayer.Parent == Players then
+		local ls = scorerPlayer:FindFirstChild("leaderstats")
+		local pts = ls and ls:FindFirstChild("Points")
+		if pts then
+			pts.Value += points
+		end
+	end
+
+	local newScore = (matchState:GetAttribute(teamName .. "Score") or 0) + points
 	matchState:SetAttribute(teamName .. "Score", newScore)
-	announce:FireAllClients("Score", player.Name, teamName)
-	print("BreakBricks: " .. player.Name .. " scored for " .. teamName .. " (" .. newScore .. "/" .. SCORE_TO_WIN .. ")")
+	announce:FireAllClients("Score", scorerName, teamName, points, scoreType, throwDist or 0)
+	print(
+		"BreakBricks: "
+			.. scorerName
+			.. " scored "
+			.. points
+			.. " ("
+			.. scoreType
+			.. ") for "
+			.. teamName
+			.. " ("
+			.. newScore
+			.. "/"
+			.. SCORE_TO_WIN
+			.. ")"
+	)
 
 	if newScore >= SCORE_TO_WIN then
 		winner = teamName
 		setBallState("None")
-		beginIntermission() -- shield everyone immediately on the winning point
+		beginIntermission()
 	else
 		ballToCenter()
 	end
 end
 
--- Runs every CHECK_EVERY seconds: did the carrier reach the enemy ring, or did
--- someone walk into a loose ball? A distance check is more reliable than Touched
--- for an anchored ball and for players moving fast through the ring.
 local function checkBall()
-	if not roundActive or winner or not ball then
+	if not roundActive or winner or not ball or not ball.Parent then
 		return
 	end
 
 	if carrier then
 		local root = getLivingRoot(carrier)
 		if root and isPlaying(carrier) and insideRing(rings[enemyOf(carrier.Team.Name)], root.Position) then
-			score(carrier)
+			score(carrier, carrier.Name, carrier.Team.Name, 1, "Slam", 0)
 		end
 		return
 	end
 
-	if ball.Position.Y < -20 then -- fell out of the world somehow
+	local currPos = ball.Position
+	local lastPos = prevBallPos or currPos
+	prevBallPos = currPos
+
+	if currPos.Y < -20 then
 		ballToCenter()
+		announce:FireAllClients("Reset")
 		return
 	end
 
-	-- A thrown ball that reaches the enemy ring scores for the thrower's team
-	if lastThrower and lastThrower.Team and PLAYING_TEAMS[lastThrower.Team.Name] then
-		if insideRing(rings[enemyOf(lastThrower.Team.Name)], ball.Position) then
-			score(lastThrower)
+	-- Thrown ball reaching enemy ring: 2 pts from >= THROW_SCORE_DISTANCE, 1 pt up close
+	if lastThrowerTeam and PLAYING_TEAMS[lastThrowerTeam] then
+		local zone = rings[enemyOf(lastThrowerTeam)]
+		if segmentHitsRing(zone, lastPos, currPos) then
+			local dist = if lastThrowOrigin then math.floor((lastThrowOrigin - zone.Position).Magnitude + 0.5) else 0
+			local points = if dist >= THROW_SCORE_DISTANCE then 2 else 1
+			local scoreType = if points >= 2 then "Throw2" else "Throw1"
+			score(lastThrower, lastThrowerName, lastThrowerTeam, points, scoreType, dist)
 			return
 		end
 	end
 
 	local now = workspace:GetServerTimeNow()
 	for _, player in Players:GetPlayers() do
-		-- The thrower can't instantly re-grab their own throw
 		if player ~= lastThrower or now >= noPickupUntil then
 			local root = getLivingRoot(player)
-			if root and isPlaying(player) and (root.Position - ball.Position).Magnitude <= PICKUP_RANGE then
+			if root and isPlaying(player) and (root.Position - currPos).Magnitude <= PICKUP_RANGE then
 				pickUp(player, root)
 				return
 			end
@@ -433,13 +470,19 @@ end
 
 -- ROUNDS ---------------------------------------------------------------------
 
--- New round: scores and points reset, everyone respawns, ball goes to the center
 local function startRound()
 	winner = nil
 	roundActive = false
+	intermissionActive = false -- clear before respawning so new characters don't receive RoundForceField
 	round += 1
 
+	local tier = if round <= 1 then 0 elseif round == 2 then 1 else 2
+	if floatingObstacles then
+		floatingObstacles:SetAttribute("MotionTier", tier)
+	end
+
 	matchState:SetAttribute("Round", round)
+	matchState:SetAttribute("MotionTier", tier)
 	matchState:SetAttribute("RedScore", 0)
 	matchState:SetAttribute("BlueScore", 0)
 	matchState:SetAttribute("Winner", "")
@@ -448,30 +491,34 @@ local function startRound()
 
 	removeBall()
 	for _, player in Players:GetPlayers() do
-		player.leaderstats.Points.Value = 0
-		player:LoadCharacter()
+		local ls = player:FindFirstChild("leaderstats")
+		local pts = ls and ls:FindFirstChild("Points")
+		if pts then
+			pts.Value = 0
+		end
+		removeProtection(player)
+		task.spawn(function()
+			if player.Parent == Players then
+				player:LoadCharacter()
+			end
+		end)
 	end
 
 	ballToCenter()
-	intermissionActive = false
-	for _, player in Players:GetPlayers() do
-		removeProtection(player)
-	end
 	roundActive = true
 	matchState:SetAttribute("Phase", "Playing")
-	announce:FireAllClients("RoundStart", round)
+	announce:FireAllClients("RoundStart", round, tier)
 end
 
 -- PLAYERS --------------------------------------------------------------------
 
 local function setupPlayer(player)
-	-- A folder named "leaderstats" shows up on the player list automatically
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 	leaderstats.Parent = player
 
 	local points = Instance.new("IntValue")
-	points.Name = "Points" -- goals this round (was "Captures" in Project 1)
+	points.Name = "Points"
 	points.Parent = leaderstats
 
 	local wins = Instance.new("IntValue")
@@ -482,14 +529,16 @@ local function setupPlayer(player)
 	losses.Name = "Losses"
 	losses.Parent = leaderstats
 
-	-- If the carrier dies or respawns, the ball drops instead of staying on the old body
 	player.CharacterAdded:Connect(function(character)
 		if intermissionActive then
 			protectPlayer(player)
 		end
-		character:WaitForChild("Humanoid").Died:Connect(function()
-			dropBall(player)
-		end)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid then
+			humanoid.Died:Connect(function()
+				dropBall(player)
+			end)
+		end
 	end)
 	player.CharacterRemoving:Connect(function()
 		dropBall(player)
@@ -500,7 +549,6 @@ local function setupPlayer(player)
 end
 
 Players.PlayerAdded:Connect(setupPlayer)
--- Catch anyone who joined before this script started (happens in Studio)
 for _, player in Players:GetPlayers() do
 	setupPlayer(player)
 end
@@ -508,59 +556,91 @@ Players.PlayerRemoving:Connect(dropBall)
 
 -- GAME LOOP ------------------------------------------------------------------
 
-task.spawn(function()
-	while true do
-		task.wait(CHECK_EVERY)
-		checkBall()
-	end
-end)
+RunService.Heartbeat:Connect(checkBall)
+
+-- MATCH LOOP ------------------------------------------------------------------
+-- Best ROUNDS_TO_WIN of MAX_ROUNDS rounds (best 3 of 5 by default).
 
 while true do
-	startRound()
-	print("BreakBricks: round " .. round .. " started")
+	round = 0
+	matchState:SetAttribute("RedRoundWins", 0)
+	matchState:SetAttribute("BlueRoundWins", 0)
+	matchState:SetAttribute("MatchWinner", "")
 
-	local timeLeft = ROUND_TIME
-	while timeLeft > 0 and not winner do
-		task.wait(1)
-		timeLeft -= 1
-		matchState:SetAttribute("TimeLeft", timeLeft)
-	end
-	beginIntermission() -- also shield everyone when time runs out
-	removeBall()
-	setBallState("None")
+	local matchWinner = nil
+	while not matchWinner do
+		startRound()
+		print("BreakBricks: round " .. round .. " started (MotionTier=" .. tostring(matchState:GetAttribute("MotionTier")) .. ")")
 
-	-- Time ran out: higher score wins
-	if not winner then
-		local redScore = matchState:GetAttribute("RedScore")
-		local blueScore = matchState:GetAttribute("BlueScore")
-		if redScore > blueScore then
-			winner = "Red"
-		elseif blueScore > redScore then
-			winner = "Blue"
-		else
-			winner = "Tie"
+		local roundEndAt = workspace:GetServerTimeNow() + ROUND_TIME
+		local lastReported = ROUND_TIME
+		while not winner do
+			local remaining = math.max(0, math.ceil(roundEndAt - workspace:GetServerTimeNow()))
+			if remaining ~= lastReported then
+				lastReported = remaining
+				matchState:SetAttribute("TimeLeft", remaining)
+			end
+			if remaining <= 0 then
+				break
+			end
+			task.wait(0.1)
 		end
-	end
 
-	-- A win for the winning team and a loss for the losing team. A tie changes neither.
-	if winner ~= "Tie" then
-		for _, player in Players:GetPlayers() do
-			if isPlaying(player) then
-				if player.Team.Name == winner then
-					player.leaderstats.Wins.Value += 1
-				else
-					player.leaderstats.Losses.Value += 1
+		beginIntermission()
+		removeBall()
+		setBallState("None")
+
+		if not winner then
+			local redScore = matchState:GetAttribute("RedScore") or 0
+			local blueScore = matchState:GetAttribute("BlueScore") or 0
+			if redScore > blueScore then
+				winner = "Red"
+			elseif blueScore > redScore then
+				winner = "Blue"
+			else
+				winner = "Tie"
+			end
+		end
+
+		if winner ~= "Tie" then
+			matchState:SetAttribute(winner .. "RoundWins", (matchState:GetAttribute(winner .. "RoundWins") or 0) + 1)
+			for _, player in Players:GetPlayers() do
+				if isPlaying(player) then
+					local ls = player:FindFirstChild("leaderstats")
+					if ls then
+						if player.Team.Name == winner and ls:FindFirstChild("Wins") then
+							ls.Wins.Value += 1
+						elseif player.Team.Name ~= winner and ls:FindFirstChild("Losses") then
+							ls.Losses.Value += 1
+						end
+					end
 				end
 			end
 		end
+
+		local redWins = matchState:GetAttribute("RedRoundWins") or 0
+		local blueWins = matchState:GetAttribute("BlueRoundWins") or 0
+		if redWins >= ROUNDS_TO_WIN or blueWins >= ROUNDS_TO_WIN then
+			matchWinner = if redWins > blueWins then "Red" else "Blue"
+		elseif round >= MAX_ROUNDS then
+			matchWinner = if redWins > blueWins then "Red" elseif blueWins > redWins then "Blue" else "Tie"
+		end
+
+		matchState:SetAttribute("Winner", winner)
+		matchState:SetAttribute("NextRoundAt", workspace:GetServerTimeNow() + INTERMISSION)
+
+		if matchWinner then
+			matchState:SetAttribute("MatchWinner", matchWinner)
+			matchState:SetAttribute("Phase", "MatchOver")
+			announce:FireAllClients("MatchOver", matchWinner, redWins, blueWins)
+			print("BreakBricks: match over, winner: " .. matchWinner .. " (" .. redWins .. "-" .. blueWins .. ")")
+		else
+			matchState:SetAttribute("Phase", "RoundOver")
+			announce:FireAllClients("RoundOver", winner, redWins, blueWins)
+			print("BreakBricks: round " .. round .. " ended, winner: " .. winner .. " (series " .. redWins .. "-" .. blueWins .. ")")
+		end
+
+		-- Single clean intermission with ForceFields active
+		task.wait(INTERMISSION)
 	end
-
-	matchState:SetAttribute("Winner", winner)
-	matchState:SetAttribute("Phase", "RoundOver")
-	matchState:SetAttribute("NextRoundAt", workspace:GetServerTimeNow() + INTERMISSION)
-	announce:FireAllClients("RoundOver", winner)
-	print("BreakBricks: round " .. round .. " ended, winner: " .. winner)
-
-	-- ForceFields stay up for the whole intermission
-	task.wait(INTERMISSION)
 end

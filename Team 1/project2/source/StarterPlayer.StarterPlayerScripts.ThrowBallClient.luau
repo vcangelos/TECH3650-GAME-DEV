@@ -1,12 +1,8 @@
 -- ThrowBallClient (StarterPlayer > StarterPlayerScripts, LocalScript)
 --
--- Charged throws: hold E (or Left Click) to charge, release to throw. The longer
--- the hold, the farther the throw (MIN_THROW_POWER to MAX_THROW_POWER over
--- CHARGE_TIME seconds). While charging, a solid neon arc previews the ball's flight
--- path and stretches as the charge grows. The arc is drawn with local parts, so
--- only the thrower sees it and the server pays nothing. The server
--- (BreakBricksServer) validates and clamps everything: this script just reports
--- input.
+-- Charged throws: hold E (or Left Click when unarmed) to charge, release to throw.
+-- While charging, a pooled neon trajectory arc previews the flight path and shifts
+-- color when you're in 2-point long-shot range (30+ studs from the enemy ring).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,88 +12,158 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local throwBall = ReplicatedStorage:WaitForChild("ThrowBall")
 local Config = require(ReplicatedStorage:WaitForChild("GameConfig"))
-
-local THROW_INPUTS = {
-	[Enum.KeyCode.E] = true,
-	[Enum.UserInputType.MouseButton1] = true,
+local ringsFolder = workspace:WaitForChild("Rings")
+local rings = {
+	Red = ringsFolder:WaitForChild("RedRing"):WaitForChild("ScoreZone"),
+	Blue = ringsFolder:WaitForChild("BlueRing"):WaitForChild("ScoreZone"),
 }
 
 local charging = false
 local chargeStart = 0
+local activeInput = nil
 
--- All preview dots live in one folder so cleanup is a single call
 local arcFolder = Instance.new("Folder")
 arcFolder.Name = "ThrowArcPreview"
 arcFolder.Parent = workspace
 
--- Current charge as throw power, plus the 0-1 charge fraction for coloring
+-- Pre-allocate reusable arc segments + landing dot (zero per-frame allocations)
+local segmentPool = {}
+for index = 1, Config.TRAJECTORY.MAX_DOTS do
+	local segment = Instance.new("Part")
+	segment.Name = "ArcSegment_" .. index
+	segment.Material = Enum.Material.Neon
+	segment.Anchored = true
+	segment.CanCollide = false
+	segment.CanTouch = false
+	segment.CanQuery = false
+	segment.CastShadow = false
+	segment.Transparency = 1
+	segment.Size = Vector3.new(Config.TRAJECTORY.LINE_WIDTH, Config.TRAJECTORY.LINE_WIDTH, 1)
+	segment.CFrame = CFrame.new(0, -500, 0)
+	segment.Parent = arcFolder
+	segmentPool[index] = segment
+end
+
+local endDot = Instance.new("Part")
+endDot.Name = "ArcLandingDot"
+endDot.Shape = Enum.PartType.Ball
+endDot.Material = Enum.Material.Neon
+endDot.Anchored = true
+endDot.CanCollide = false
+endDot.CanTouch = false
+endDot.CanQuery = false
+endDot.CastShadow = false
+endDot.Transparency = 1
+endDot.Size = Vector3.new(1.1, 1.1, 1.1)
+endDot.CFrame = CFrame.new(0, -500, 0)
+endDot.Parent = arcFolder
+
+local function enemyRingZone()
+	local team = player.Team
+	if not team then
+		return nil
+	end
+	if team.Name == "Red" then
+		return rings.Blue
+	elseif team.Name == "Blue" then
+		return rings.Red
+	end
+	return nil
+end
+
 local function currentPower()
 	local held = os.clock() - chargeStart
 	local t = math.clamp(held / Config.CHARGE_TIME, 0, 1)
 	return Config.MIN_THROW_POWER + (Config.MAX_THROW_POWER - Config.MIN_THROW_POWER) * t, t
 end
 
--- The camera's full look direction (including vertical), so the ball can be
--- aimed upward, downward or anywhere in between. The camera LookVector is
--- already unit length.
 local function aimDirection()
-	return workspace.CurrentCamera.CFrame.LookVector
+	local cam = workspace.CurrentCamera
+	return if cam then cam.CFrame.LookVector else Vector3.new(0, 0.3, -1).Unit
 end
 
 local function clearArc()
-	arcFolder:ClearAllChildren()
+	for _, segment in segmentPool do
+		segment.Transparency = 1
+	end
+	endDot.Transparency = 1
 end
 
--- Draw the solid trajectory line for the current charge level: a simple projectile
--- simulation (p = p0 + v0*t - 0.5*g*t^2) sampled every STEP_TIME seconds, then
--- joined into one continuous neon line. The gravity matches the ball's reduced
--- in-flight gravity (BALL_GRAVITY_SCALE), so the preview stays true to the throw.
+local function clearChargeAttrs()
+	player:SetAttribute("ThrowCharging", false)
+	player:SetAttribute("ThrowCharge", 0)
+	player:SetAttribute("ThrowDistance", 0)
+	player:SetAttribute("ThrowInTwoPointRange", false)
+end
+
+clearChargeAttrs()
+
 local function drawArc()
-	clearArc()
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not root then
+		clearArc()
 		return
 	end
 	local power, charge = currentPower()
 	local aim = aimDirection()
-	local start = root.Position + Vector3.new(0, 3, 0) + aim * 2 -- matches the server's throw origin
-	local v0 = aim * power -- straight along the camera aim: the player controls the arc
+	local start = root.Position + Vector3.new(0, 3, 0) + aim * 2
+	local v0 = aim * power
 	local gravity = workspace.Gravity * Config.BALL_GRAVITY_SCALE
 
-	-- Gold at low charge, hot red at full charge
-	local color = Config.TRAJECTORY.COLOR_START:Lerp(Config.TRAJECTORY.COLOR_END, charge)
-	local groundY = root.Position.Y - 2 -- the arc ends once it passes the thrower's feet
+	local zone = enemyRingZone()
+	local distToRing = if zone then math.floor((root.Position - zone.Position).Magnitude + 0.5) else 0
+	local inTwoPoint = distToRing >= Config.THROW_SCORE_DISTANCE
 
-	-- Sample the flight path, then bridge each pair of points with a solid segment
-	local points = {start}
+	player:SetAttribute("ThrowCharging", true)
+	player:SetAttribute("ThrowCharge", charge)
+	player:SetAttribute("ThrowDistance", distToRing)
+	player:SetAttribute("ThrowInTwoPointRange", inTwoPoint)
+
+	local cStart = if inTwoPoint and Config.TRAJECTORY.COLOR_LONG_START
+		then Config.TRAJECTORY.COLOR_LONG_START
+		else Config.TRAJECTORY.COLOR_START
+	local cEnd = if inTwoPoint and Config.TRAJECTORY.COLOR_LONG_END
+		then Config.TRAJECTORY.COLOR_LONG_END
+		else Config.TRAJECTORY.COLOR_END
+	local color = cStart:Lerp(cEnd, charge)
+	local groundY = root.Position.Y - 2
+
+	local points = { start }
 	for index = 1, Config.TRAJECTORY.MAX_DOTS do
-		local time = index * Config.TRAJECTORY.STEP_TIME
-		local pos = start + v0 * time - Vector3.new(0, 0.5 * gravity * time * time, 0)
+		local t = index * Config.TRAJECTORY.STEP_TIME
+		local pos = start + v0 * t - Vector3.new(0, 0.5 * gravity * t * t, 0)
 		if pos.Y < groundY then
 			break
 		end
 		table.insert(points, pos)
 	end
 
+	local used = 0
 	for index = 2, #points do
 		local a, b = points[index - 1], points[index]
-		local segment = Instance.new("Part")
-		segment.Name = "ArcSegment"
-		segment.Size = Vector3.new(
-			Config.TRAJECTORY.LINE_WIDTH,
-			Config.TRAJECTORY.LINE_WIDTH,
-			(b - a).Magnitude
-		)
-		segment.CFrame = CFrame.lookAt((a + b) / 2, b) -- oriented from a to b
-		segment.Color = color
-		segment.Material = Enum.Material.Neon
-		segment.Anchored = true
-		segment.CanCollide = false
-		segment.CanTouch = false
-		segment.CanQuery = false
-		segment.CastShadow = false
-		segment.Transparency = 0.1
-		segment.Parent = arcFolder
+		local len = (b - a).Magnitude
+		if len > 0.01 then
+			used += 1
+			local segment = segmentPool[used]
+			if segment then
+				segment.Size = Vector3.new(Config.TRAJECTORY.LINE_WIDTH, Config.TRAJECTORY.LINE_WIDTH, len)
+				segment.CFrame = CFrame.lookAt((a + b) / 2, b)
+				segment.Color = color
+				segment.Transparency = 0.08 + (used / Config.TRAJECTORY.MAX_DOTS) * 0.35
+			end
+		end
+	end
+
+	for index = used + 1, #segmentPool do
+		segmentPool[index].Transparency = 1
+	end
+
+	if #points >= 2 then
+		endDot.CFrame = CFrame.new(points[#points])
+		endDot.Color = color
+		endDot.Transparency = 0.15
+	else
+		endDot.Transparency = 1
 	end
 end
 
@@ -106,11 +172,18 @@ local function stopCharge(threw)
 		return
 	end
 	charging = false
+	activeInput = nil
 	clearArc()
+	clearChargeAttrs()
 	if threw and player:GetAttribute("HasBall") == true then
 		local power = currentPower()
 		throwBall:FireServer(aimDirection(), power)
 	end
+end
+
+local function isToolEquipped()
+	local character = player.Character
+	return character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil
 end
 
 RunService.RenderStepped:Connect(function()
@@ -118,7 +191,7 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 	if player:GetAttribute("HasBall") ~= true then
-		stopCharge(false) -- lost the ball mid-charge, cancel
+		stopCharge(false)
 	else
 		drawArc()
 	end
@@ -126,27 +199,37 @@ end)
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then
-		return -- the click went to a GUI, not the game
+		return
 	end
-	if THROW_INPUTS[input.KeyCode] or THROW_INPUTS[input.UserInputType] then
-		if player:GetAttribute("HasBall") == true and not charging then
-			charging = true
-			chargeStart = os.clock()
-		end
+	local isE = input.KeyCode == Enum.KeyCode.E
+	local isClick = input.UserInputType == Enum.UserInputType.MouseButton1 and not isToolEquipped()
+	if (isE or isClick) and player:GetAttribute("HasBall") == true and not charging then
+		charging = true
+		chargeStart = os.clock()
+		activeInput = if isE then Enum.KeyCode.E else Enum.UserInputType.MouseButton1
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-	if THROW_INPUTS[input.KeyCode] or THROW_INPUTS[input.UserInputType] then
+	if not charging then
+		return
+	end
+	if (activeInput == Enum.KeyCode.E and input.KeyCode == Enum.KeyCode.E)
+		or (activeInput == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1)
+	then
 		stopCharge(true)
 	end
 end)
 
--- Respawn clears any in-progress charge
+UserInputService.WindowFocusReleased:Connect(function()
+	stopCharge(false)
+end)
+
 player.CharacterAdded:Connect(function()
 	stopCharge(false)
 end)
 
 script.Destroying:Connect(function()
+	clearChargeAttrs()
 	arcFolder:Destroy()
 end)
