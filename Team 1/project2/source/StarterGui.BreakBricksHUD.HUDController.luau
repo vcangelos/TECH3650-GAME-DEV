@@ -4,10 +4,13 @@
 -- the rules live on the server (ServerScriptService > BreakBricksServer), which
 -- publishes the match as Attributes on ReplicatedStorage > MatchState.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("GameConfig"))
 local UI = Config.UI
@@ -339,17 +342,18 @@ local function updateBallStatus()
 	end
 
 	if aimReticle then
-		local iCarryNow = onboardingDone
+		local isChargingNow = player:GetAttribute("ThrowCharging") == true
+		local showReticle = onboardingDone
 			and phase == "Playing"
 			and state == "Carried"
 			and carrierName == player.Name
-		aimReticle.Visible = iCarryNow
-		if iCarryNow then
+			and isChargingNow
+		aimReticle.Visible = showReticle
+		if showReticle then
 			local outer = aimReticle:FindFirstChild("OuterRing")
 			local badge = aimReticle:FindFirstChild("Badge")
 			local cancelHint = aimReticle:FindFirstChild("CancelHint")
 			local dot = aimReticle:FindFirstChild("CenterDot")
-			local isChargingNow = player:GetAttribute("ThrowCharging") == true
 			local onTargetNow = player:GetAttribute("ThrowOnTarget") == true
 			local blockedNow = player:GetAttribute("ThrowBlocked") == true
 			local inTwoPtNow = player:GetAttribute("ThrowInTwoPointRange") == true
@@ -360,30 +364,30 @@ local function updateBallStatus()
 				elseif inTwoPtNow then BALL_COLOR
 				else WARNING
 			if dot then
-				dot.BackgroundColor3 = if isChargingNow then rColor else Color3.new(1, 1, 1)
+				dot.BackgroundColor3 = rColor
 			end
 			if outer then
-				outer.Visible = isChargingNow
-				local sz = if onTargetNow then 50 else math.floor(32 + (pct / 100) * 16)
+				outer.Visible = true
+				local sz = if onTargetNow then 29 else math.floor(20 + (pct / 100) * 7)
 				outer.Size = UDim2.fromOffset(sz, sz)
 				local st = outer:FindFirstChild("RingStroke")
 				if st then st.Color = rColor end
 			end
 			if badge then
-				badge.Visible = isChargingNow
+				badge.Visible = true
 				badge.TextColor3 = rColor
 				local bs = badge:FindFirstChild("BadgeStroke")
 				if bs then bs.Color = rColor end
 				if onTargetNow then
-					badge.Text = if inTwoPtNow then "SWISH! +2 PTS" else "SWISH! +1 PT"
+					badge.Text = if inTwoPtNow then "SWISH! +2" else "SWISH! +1"
 				elseif blockedNow then
 					badge.Text = "BLOCKED (" .. pct .. "%)"
 				else
-					badge.Text = pct .. "%  \u{2022}  " .. (if inTwoPtNow then "2-PT" else "1-PT")
+					badge.Text = pct .. "% \u{2022} " .. (if inTwoPtNow then "2-PT" else "1-PT")
 				end
 			end
 			if cancelHint then
-				cancelHint.Visible = isChargingNow
+				cancelHint.Visible = true
 			end
 		end
 	end
@@ -602,6 +606,17 @@ player:GetPropertyChangedSignal("Team"):Connect(function()
 end)
 for _, attr in { "ThrowCharging", "ThrowCharge", "ThrowDistance", "ThrowInTwoPointRange", "ThrowOnTarget", "ThrowBlocked" } do
 	player:GetAttributeChangedSignal(attr):Connect(updateBallStatus)
+end
+
+if aimReticle then
+	RunService.RenderStepped:Connect(function()
+		if not aimReticle.Visible then
+			return
+		end
+		local mousePos = UserInputService:GetMouseLocation()
+		local inset = GuiService:GetGuiInset()
+		aimReticle.Position = UDim2.fromOffset(mousePos.X - inset.X, mousePos.Y - inset.Y)
+	end)
 end
 
 startOnboarding()
