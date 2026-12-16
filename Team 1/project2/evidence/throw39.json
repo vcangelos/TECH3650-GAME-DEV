@@ -1,0 +1,52 @@
+{
+  "distance": 39,
+  "setup": {
+    "target": "70, 61.900001525878906, 158",
+    "distance": 39,
+    "origin": "31, 61.900001525878906, 158"
+  },
+  "before": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 0,
+    "ball": "Carried",
+    "hint": "Slam into the BLUE ring (1 pt), or hold E / Click to throw!",
+    "position": "31, 61.900001525878906, 158",
+    "status": "YOU HAVE THE BALL",
+    "team": "Red",
+    "teamCarries": true,
+    "red": 1
+  },
+  "release": {
+    "state": "Thrown",
+    "dist": 39
+  },
+  "after": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 4.617289066314697,
+    "ball": "Center",
+    "hint": "Get to center. Pickup opens for both teams.",
+    "position": "31, 61.900001525878906, 158",
+    "status": "BALL LOCKED FOR 5s",
+    "team": "Red",
+    "teamCarries": false,
+    "red": 2
+  }
+}

@@ -19,6 +19,17 @@ A separate local copy of the submitted file ran in Play mode. Scripted positioni
 
 The [recorded states](../evidence/studio_final.json) show the score, ball state, HUD text and remaining delay. Studio reported a startup wait for the HUD. Both the movement panel and match HUD subsequently appeared. This run used one client. A contested simultaneous pickup remains a useful two-client test.
 
+## Studio throws at 39 and 40 studs
+
+The same scripted Red avatar took two shots from ring height. For each shot, the test fixed the release position and sent a direction and power of 110 through ThrowBall. Studio simulated the flight. The server registered both throws, awarded points and returned the ball to center.
+
+| Release distance | HUD before release | Red score | Evidence |
+| --- | --- | --- | --- |
+| 39 studs | YOU HAVE THE BALL | 1 to 2 | [Goal](../evidence/16_goal_39.jpg) and [states](../evidence/throw39.json) |
+| 40 studs | YOU HAVE THE BALL / 2-PT RANGE | 2 to 4 | [Goal](../evidence/17_goal_40.jpg) and [states](../evidence/throw40.json) |
+
+These two controlled shots check the scoring boundary. They do not measure how easily players can line up a shot while moving.
+
 ## Offline rules checks
 
 The [Lune script](../checks/Final_rules.luau) reads the server logic, movement module and ring positions from the exported place. It supplies simulated players, ball positions and a controlled clock. From the project2 directory, run `lune run checks/Final_rules.luau` with Lune 0.11.2. Lune is optional for playing the game.

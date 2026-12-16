@@ -1,0 +1,52 @@
+{
+  "distance": 40,
+  "setup": {
+    "target": "70, 61.900001525878906, 158",
+    "distance": 40,
+    "origin": "30, 61.900001525878906, 158"
+  },
+  "before": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 0,
+    "ball": "Carried",
+    "hint": "Hold E / Click to shoot for 2 pts (40 studs), or slam into BLUE ring!",
+    "position": "30, 61.900001525878906, 158",
+    "status": "YOU HAVE THE BALL  \u2022  2-PT RANGE",
+    "team": "Red",
+    "teamCarries": true,
+    "red": 2
+  },
+  "release": {
+    "state": "Thrown",
+    "dist": 40
+  },
+  "after": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 4.6139140129089355,
+    "ball": "Center",
+    "hint": "Get to center. Pickup opens for both teams.",
+    "position": "30, 61.900001525878906, 158",
+    "status": "BALL LOCKED FOR 5s",
+    "team": "Red",
+    "teamCarries": false,
+    "red": 4
+  }
+}
