@@ -1,0 +1,128 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local event = ReplicatedStorage:WaitForChild("FuelPuzzleEvent")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FuelPuzzleGui"
+gui.DisplayOrder = 10
+gui.ResetOnSpawn = false
+gui.Enabled = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local panel = Instance.new("Frame")
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.5)
+panel.Size = UDim2.fromScale(0.55, 0.42)
+panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
+panel.BorderSizePixel = 0
+panel.Parent = gui
+
+local function addText(className, text, x, y, width, height)
+	local item = Instance.new(className)
+	item.Text = text
+	item.TextScaled = true
+	item.TextColor3 = Color3.new(1, 1, 1)
+	item.Font = Enum.Font.GothamBold
+	item.BackgroundTransparency = 1
+	item.Position = UDim2.fromScale(x, y)
+	item.Size = UDim2.fromScale(width, height)
+	item.Parent = panel
+	return item
+end
+
+addText("TextLabel", "REFUEL THE SHIP", 0.08, 0.06, 0.75, 0.16)
+local close = addText("TextButton", "×", 0.87, 0.06, 0.09, 0.16)
+local status = addText("TextLabel", "", 0.08, 0.27, 0.84, 0.15)
+
+local bar = Instance.new("Frame")
+bar.Position = UDim2.fromScale(0.08, 0.48)
+bar.Size = UDim2.fromScale(0.84, 0.16)
+bar.BackgroundColor3 = Color3.fromRGB(43, 55, 75)
+bar.BorderSizePixel = 0
+bar.ClipsDescendants = true
+bar.Parent = panel
+
+local fill = Instance.new("Frame")
+fill.BackgroundColor3 = Color3.fromRGB(65, 152, 255)
+fill.BorderSizePixel = 0
+fill.Parent = bar
+
+local greenZone = Instance.new("Frame")
+greenZone.BackgroundColor3 = Color3.fromRGB(65, 220, 130)
+greenZone.BackgroundTransparency = 0.3
+greenZone.BorderSizePixel = 0
+greenZone.ZIndex = 2
+greenZone.Parent = bar
+
+local stop = addText("TextButton", "STOP FUELING", 0.24, 0.74, 0.52, 0.17)
+stop.BackgroundTransparency = 0
+stop.BackgroundColor3 = Color3.fromRGB(44, 92, 156)
+
+local filling = false
+local startTime
+local fillTime
+
+local function closePuzzle()
+	filling = false
+	gui.Enabled = false
+end
+
+close.Activated:Connect(closePuzzle)
+player.CharacterAdded:Connect(closePuzzle)
+
+stop.Activated:Connect(function()
+	if not filling then
+		return
+	end
+
+	filling = false
+	stop.Visible = false
+	status.Text = "Checking fuel level..."
+	event:FireServer()
+end)
+
+RunService.RenderStepped:Connect(function()
+	if not filling then
+		return
+	end
+
+	local progress = math.clamp((workspace:GetServerTimeNow() - startTime) / fillTime, 0, 1)
+	fill.Size = UDim2.fromScale(progress, 1)
+
+	if progress >= 1 then
+		filling = false
+		stop.Visible = false
+		status.Text = "Too late! Close this and press E to retry."
+	end
+end)
+
+event.OnClientEvent:Connect(function(action, start, duration, greenStart, greenEnd)
+	if action == "Start" then
+		startTime = start
+		fillTime = duration
+		fill.Size = UDim2.fromScale(0, 1)
+		greenZone.Position = UDim2.fromScale(greenStart, 0)
+		greenZone.Size = UDim2.fromScale(greenEnd - greenStart, 1)
+		status.Text = "Stop when the blue bar reaches the green zone."
+		stop.Visible = true
+		gui.Enabled = true
+		filling = true
+		return
+	end
+
+	filling = false
+	stop.Visible = false
+
+	if action == "Done" then
+		status.Text = "Fuel ready!"
+	elseif action == "Early" then
+		status.Text = "Too early! Close this and press E to retry."
+	elseif action == "Late" then
+		status.Text = "Too late! Close this and press E to retry."
+	elseif action == "Return" then
+		status.Text = "Return to the dispenser and press E again."
+	end
+end)
