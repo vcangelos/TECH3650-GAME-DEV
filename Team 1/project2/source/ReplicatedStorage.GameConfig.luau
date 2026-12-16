@@ -11,13 +11,14 @@ Config.SCORE_TO_WIN = 6 -- first team to this many points wins the round
 Config.ROUND_TIME = 300 -- seconds (5 minutes)
 Config.INTERMISSION = 10 -- seconds between rounds (everyone gets a ForceField)
 Config.DROP_RESET = 10 -- seconds before a dropped or thrown ball returns to center
+Config.RESPAWN_PICKUP_DELAY = 5 -- both teams wait after a score or an idle ball reset
 
 -- MATCH FORMAT -----------------------------------------------------------------
 Config.ROUNDS_TO_WIN = 3 -- round wins needed to take the match (best 3 of 5)
 Config.MAX_ROUNDS = 5 -- the match ends after this many rounds at the latest
 
 -- SCORING ----------------------------------------------------------------------
-Config.THROW_SCORE_DISTANCE = 30 -- a thrown goal from at least this many studs away scores 2 points instead of 1
+Config.THROW_SCORE_DISTANCE = 40 -- a thrown goal from at least this many studs away scores 2 points instead of 1
 
 -- BALL -----------------------------------------------------------------------
 Config.PICKUP_RANGE = 5 -- studs between a player and the ball to grab it

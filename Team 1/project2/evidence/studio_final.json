@@ -1,0 +1,102 @@
+{
+  "at_spawn": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 0,
+    "ball": "Center",
+    "hint": "Grab it \u2014 slam for 1 pt or shoot from 40+ studs for 2 pts",
+    "position": "-196, 4.999999523162842, 158",
+    "status": "BALL AT CENTER",
+    "team": "Red",
+    "teamCarries": false,
+    "red": 0
+  },
+  "at_center": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 0,
+    "ball": "Carried",
+    "hint": "Hold E / Click to shoot for 2 pts (141 studs), or slam into BLUE ring!",
+    "position": "-59.5, 4.999999523162842, 158",
+    "status": "YOU HAVE THE BALL  \u2022  2-PT RANGE",
+    "team": "Red",
+    "teamCarries": true,
+    "red": 0
+  },
+  "after_slam": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 4.917387008666992,
+    "ball": "Center",
+    "hint": "Get to center. Pickup opens for both teams.",
+    "position": "70, 46.34748458862305, 158",
+    "status": "BALL LOCKED FOR 5s",
+    "team": "Red",
+    "teamCarries": false,
+    "red": 1
+  },
+  "waiting": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 3.326072931289673,
+    "ball": "Center",
+    "hint": "Get to center. Pickup opens for both teams.",
+    "position": "-59.5, 4.999999523162842, 158",
+    "status": "BALL LOCKED FOR 4s",
+    "team": "Red",
+    "teamCarries": false,
+    "red": 1
+  },
+  "reacquired": {
+    "blue": 0,
+    "phase": "Playing",
+    "gui": {
+      "1": "Freecam",
+      "3": "BreakBricksHUD",
+      "2": "BreakBricksMovement",
+      "5": "EnemyRingMarker",
+      "4": "BallMarker",
+      "6": "OwnRingMarker"
+    },
+    "delay": 0,
+    "ball": "Carried",
+    "hint": "Hold E / Click to shoot for 2 pts (141 studs), or slam into BLUE ring!",
+    "position": "-59.5, 4.999999523162842, 158",
+    "status": "YOU HAVE THE BALL  \u2022  2-PT RANGE",
+    "team": "Red",
+    "teamCarries": true,
+    "red": 1
+  }
+}

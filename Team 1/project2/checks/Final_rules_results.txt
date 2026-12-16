@@ -1,0 +1,40 @@
+BREAKBRICKS  /  TEAM 1
+Final build | Offline rules check | December 15, 2026
+
+A 39-stud throw scored one point for either team. A 40-stud throw scored
+two. The server rounds the distance from the release point to the center
+of the opposing ring to the nearest whole stud before awarding points.
+That explains why a throw from 39.50 studs also earned two points.
+
+Method
+The test reads the embedded server, game settings, movement module and
+ring positions directly from the submitted Roblox place. Each test starts
+with the ball inside the opposing ring and sets a known release point.
+It runs the server's ring check, scoring, return to center and pickup
+functions with a simulated player and clock. For sprint stamina, it runs
+the movement module in 0.05-second steps.
+
+Scope
+These are automated checks of game rules. The test supplies the ball's
+position, clock, player and object creation. It does not simulate the
+flight path, run a live multiplayer match or verify the audiovisual cues.
+
+Reproduction
+With Lune 0.11.2 installed, run the following from the extracted folder
+containing BreakBricks_Final.rbxl. Adjust the script path if needed.
+
+    lune run checks/Final_rules.luau
+
+SHA-256 of the tested place
+5f7c94175b73c414d43e8c4abebde34ac91f8ac72805b1a7eddeb651b571b273
+
+Test output
+PASS  Red   39.00 studs  +1  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Red   39.49 studs  +1  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Red   39.50 studs  +2  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Red   40.00 studs  +2  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Blue  39.00 studs  +1  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Blue  39.49 studs  +1  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Blue  39.50 studs  +2  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Blue  40.00 studs  +2  pickup blocked at 4.999 s, allowed at 5.000 s
+PASS  Sprint held still for 1 s cost no stamina. Moving exhausted it at 3.50 s. Full recovery at 3.00 s.

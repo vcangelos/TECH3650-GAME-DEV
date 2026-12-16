@@ -9,7 +9,7 @@
 --   2. First team to SCORE_TO_WIN points (6) or leading when ROUND_TIME runs out
 --      wins the round.
 --   3. Carrying the ball into the enemy ring (slam) scores 1 point.
---      Throwing the ball into the enemy ring from THROW_SCORE_DISTANCE (30+ studs)
+--      Throwing the ball into the enemy ring from THROW_SCORE_DISTANCE (40+ studs)
 --      scores 2 points; a close throw (< 30 studs) scores 1 point.
 --   4. Moving obstacles ramp up each round:
 --        Round 1 = static, Round 2 = vertical platforms move, Round 3+ = all move.
@@ -75,6 +75,7 @@ matchState:SetAttribute("BallState", "None")
 matchState:SetAttribute("BallCarrier", "")
 matchState:SetAttribute("BallTeam", "")
 matchState:SetAttribute("BallResetAt", 0)
+matchState:SetAttribute("BallPickupAt", 0)
 matchState:SetAttribute("Winner", "")
 matchState:SetAttribute("NextRoundAt", 0)
 matchState.Parent = ReplicatedStorage
@@ -188,6 +189,7 @@ local function spawnBall(position, loose)
 end
 
 local function removeBall()
+	matchState:SetAttribute("BallPickupAt", 0)
 	if ball then
 		ball:Destroy()
 		ball = nil
@@ -205,9 +207,12 @@ local function removeBall()
 	ballVersion += 1
 end
 
-local function ballToCenter()
+local function ballToCenter(pickupDelay)
 	removeBall()
 	spawnBall(ballPad.Position + Vector3.new(0, ballPad.Size.X / 2 + BALL_HOVER, 0), false)
+	if pickupDelay and pickupDelay > 0 then
+		matchState:SetAttribute("BallPickupAt", workspace:GetServerTimeNow() + pickupDelay)
+	end
 	setBallState("Center")
 end
 
@@ -243,17 +248,19 @@ local function armBallReset()
 	local myVersion = ballVersion
 	task.delay(DROP_RESET, function()
 		if ballVersion == myVersion and roundActive and not winner then
-			ballToCenter()
+			ballToCenter(Config.RESPAWN_PICKUP_DELAY)
 			announce:FireAllClients("Reset")
 		end
 	end)
 end
 
-local function dropBall(player)
+local function dropBall(player, oldCharacter)
 	if carrier ~= player then
 		return
 	end
-	local character = player.Character
+	-- When a character is swapped out (LoadCharacter/respawn), use the departing
+	-- character's position, NOT player.Character (which is already the new one).
+	local character = oldCharacter or player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local dropFrom = root and root.Position
 	local teamName = if player.Team then player.Team.Name else ""
@@ -417,7 +424,7 @@ local function score(scorerPlayer, scorerName, teamName, points, scoreType, thro
 		setBallState("None")
 		beginIntermission()
 	else
-		ballToCenter()
+		ballToCenter(Config.RESPAWN_PICKUP_DELAY)
 	end
 end
 
@@ -457,6 +464,15 @@ local function checkBall()
 	end
 
 	local now = workspace:GetServerTimeNow()
+	-- Both teams share this deadline. Scan for nearby players on the first
+	-- eligible heartbeat, even if they arrived before the countdown ended.
+	local pickupAt = matchState:GetAttribute("BallPickupAt")
+	if now < pickupAt then
+		return
+	end
+	if pickupAt > 0 then
+		matchState:SetAttribute("BallPickupAt", 0)
+	end
 	for _, player in Players:GetPlayers() do
 		if player ~= lastThrower or now >= noPickupUntil then
 			local root = getLivingRoot(player)
@@ -490,6 +506,12 @@ local function startRound()
 	matchState:SetAttribute("NextRoundAt", 0)
 
 	removeBall()
+
+	-- Respawn everyone in parallel, but wait until every LoadCharacter has
+	-- finished before the ball spawns and the round goes live. Otherwise a
+	-- player whose old character was still standing at the center pad could
+	-- grab the ball and drag it to their team spawn on the new character.
+	local respawnsRemaining = 0
 	for _, player in Players:GetPlayers() do
 		local ls = player:FindFirstChild("leaderstats")
 		local pts = ls and ls:FindFirstChild("Points")
@@ -497,11 +519,20 @@ local function startRound()
 			pts.Value = 0
 		end
 		removeProtection(player)
+		respawnsRemaining += 1
 		task.spawn(function()
 			if player.Parent == Players then
+			pcall(function()
 				player:LoadCharacter()
-			end
+			end)
+		end
+			respawnsRemaining -= 1
 		end)
+	end
+
+	local waitDeadline = workspace:GetServerTimeNow() + 10 -- never hang round start
+	while respawnsRemaining > 0 and workspace:GetServerTimeNow() < waitDeadline do
+		task.wait(0.05)
 	end
 
 	ballToCenter()
@@ -540,8 +571,10 @@ local function setupPlayer(player)
 			end)
 		end
 	end)
-	player.CharacterRemoving:Connect(function()
-		dropBall(player)
+	player.CharacterRemoving:Connect(function(character)
+		dropBall(player, character)
+		-- pass the departing character so the ball drops from where the
+		-- old character actually was, never from the freshly spawned one
 	end)
 	if intermissionActive then
 		protectPlayer(player)

@@ -261,9 +261,16 @@ local function updateBallStatus()
 		hint = "Next round in " .. secondsUntil(matchState:GetAttribute("NextRoundAt")) .. "s"
 		accent = TEAM_COLORS[winner] or NEUTRAL
 	elseif state == "Center" then
-		status = "BALL AT CENTER"
-		hint = "Grab it — slam for 1 pt or shoot from " .. Config.THROW_SCORE_DISTANCE .. "+ studs for 2 pts"
-		accent = BALL_COLOR
+		local secs = secondsUntil(matchState:GetAttribute("BallPickupAt"))
+		if secs > 0 then
+			status = "BALL LOCKED FOR " .. secs .. "s"
+			hint = "Get to center. Pickup opens for both teams."
+			accent = WARNING
+		else
+			status = "BALL AT CENTER"
+			hint = "Grab it — slam for 1 pt or shoot from " .. Config.THROW_SCORE_DISTANCE .. "+ studs for 2 pts"
+			accent = BALL_COLOR
+		end
 	elseif state == "Thrown" then
 		local secs = secondsUntil(matchState:GetAttribute("BallResetAt"))
 		status = "BALL IN FLIGHT"
@@ -405,7 +412,11 @@ local function updateMarkers()
 
 	ballMarker.Adornee = ball
 	ballMarker.Enabled = show and ball ~= nil and not iCarry
-	if state == "Thrown" then
+	local secs = secondsUntil(matchState:GetAttribute("BallPickupAt"))
+	if state == "Center" and secs > 0 then
+		ballMarker.Label.Text = "LOCKED " .. secs .. "s"
+		ballMarker.Label.TextColor3 = WARNING
+	elseif state == "Thrown" then
 		ballMarker.Label.Text = "IN FLIGHT"
 		ballMarker.Label.TextColor3 = TEAM_COLORS[carrierTeam] or BALL_COLOR
 	elseif state == "Carried" then
